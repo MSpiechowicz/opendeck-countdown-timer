@@ -1,6 +1,6 @@
 # opendeck-countdown-timer
 
-**CountdownTimer** is a plugin for [OpenDeck](https://github.com/nekename/OpenDeck) that turns a Stream Deck key into an animated countdown timer. Press the key to start or pause it, and hold it to reset. Each key can use one of four looks. Duration, label and look are saved per key, and a running timer survives an OpenDeck restart. It runs on Linux as a small native binary built on the [OpenAction API Rust crate](https://github.com/OpenActionAPI/rust), so there is nothing else to install.
+**Countdown Timer** is a plugin for [OpenDeck](https://github.com/nekename/OpenDeck) that turns a Stream Deck key into an animated countdown timer. Press the key to start or pause it, and hold it to reset. Each key can use one of four looks. Duration, label and look are saved per key, and a running timer survives an OpenDeck restart. It runs on Linux as a small native binary built on the [OpenAction API Rust crate](https://github.com/OpenActionAPI/rust), so there is nothing else to install.
 
 ![animation preview: the four looks counting down, pause, hold to reset, done](docs/preview.gif)
 

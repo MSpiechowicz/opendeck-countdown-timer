@@ -1,5 +1,5 @@
 {
-  "Name": "CountdownTimer",
+  "Name": "Countdown Timer",
   "Description": "Animated countdown timer for OpenDeck keys: press to start/pause, hold to reset. Four looks per key (glow ring, hourglass, draining liquid, border runner), custom h/m/s or presets, chime when done, settings and running timers survive restarts. Linux, native binary, nothing else to install.",
   "Author": "frogius",
   "Version": "2.0.0",
