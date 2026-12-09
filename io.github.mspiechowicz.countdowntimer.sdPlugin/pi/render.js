@@ -8,7 +8,9 @@
 //
 // A view is { mode: ready|running|paused|done, remaining (s), duration (s), frac (0..1),
 //             hold (0..1 hold-to-reset progress), resetFlash (0..1), flip (0..1), label }.
-// Runs in Node (plugin) and in the browser (settings panel previews).
+// Used by the settings panel for its live previews (and by tools/ in Node). The plugin
+// itself draws the keys with src/render.rs, the same renderer in Rust: keep the two in
+// step, tools/parity.js checks they give identical SVGs.
 
 const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
 // ---------------- SVG helpers ----------------

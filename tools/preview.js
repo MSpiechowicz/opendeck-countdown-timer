@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { STYLES, renderKey, staticView } = require("../io.github.mspiechowicz.countdowntimer.sdPlugin/render.js");
+const { STYLES, renderKey, staticView } = require("../io.github.mspiechowicz.countdowntimer.sdPlugin/pi/render.js");
 const out = process.argv[2] || "docs";
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "timer-preview-"));
 fs.mkdirSync(out, { recursive: true });

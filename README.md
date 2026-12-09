@@ -1,6 +1,6 @@
 # opendeck-countdown-timer
 
-**CountdownTimer** is a plugin for [OpenDeck](https://github.com/nekename/OpenDeck) that turns a Stream Deck key into an animated countdown timer. Press the key to start or pause it, and hold it to reset. Each key can use one of four looks. Duration, label and look are saved per key, and a running timer survives an OpenDeck restart. It runs on Linux with no dependencies beyond plain Node.js ≥ 22.
+**CountdownTimer** is a plugin for [OpenDeck](https://github.com/nekename/OpenDeck) that turns a Stream Deck key into an animated countdown timer. Press the key to start or pause it, and hold it to reset. Each key can use one of four looks. Duration, label and look are saved per key, and a running timer survives an OpenDeck restart. It runs on Linux as a small native binary built on the [OpenAction API Rust crate](https://github.com/OpenActionAPI/rust), so there is nothing else to install.
 
 ![animation preview: the four looks counting down, pause, hold to reset, done](docs/preview.gif)
 
@@ -37,8 +37,7 @@ A running timer keeps counting while you are on another deck page, and still rin
 
 ## Requirements
 
-- Linux + OpenDeck ≥ 6.0
-- Node.js ≥ 22 on the system (built-in WebSocket client; override the path with the `TIMER_NODE` env var)
+- Linux (x86_64 or aarch64, glibc ≥ 2.35) + OpenDeck ≥ 6.0
 - optional, for sound: PipeWire (`pw-play`), PulseAudio (`paplay`) or ALSA (`aplay`)
 
 ## Installation
@@ -56,10 +55,13 @@ To update, download the newer zip and install it the same way.
 
 ### Option B: from source (git clone)
 
+Needs a Rust toolchain ([rustup](https://rustup.rs)).
+
 ```bash
-# 1. Clone the repo and link the plugin into OpenDeck's plugins directory
+# 1. Clone the repo, build the binary into the plugin folder and link it into OpenDeck
 git clone https://github.com/MSpiechowicz/opendeck-countdown-timer.git
 cd opendeck-countdown-timer
+./build-zip.sh   # builds the binary and copies it into the plugin folder
 ln -s "$PWD/io.github.mspiechowicz.countdowntimer.sdPlugin" ~/.config/opendeck/plugins/
 
 # (or copy the folder instead of linking it:
@@ -70,29 +72,32 @@ pkill -x opendeck || true
 setsid opendeck >/dev/null 2>&1 &
 ```
 
-Then add **Countdown** to a key, as in step 3 above. With a symlink, `git pull` and an OpenDeck restart are all you need to update.
+Then add **Countdown** to a key, as in step 3 above. With a symlink, `git pull`, `./build-zip.sh` and an OpenDeck restart are all you need to update.
 
 > The folder is named after the plugin UUID (`io.github.mspiechowicz.countdowntimer`), because OpenDeck requires the directory name to match the UUID in `manifest.json`.
 
 ### Troubleshooting
 
-- **The key stays on the static ring image:** the plugin couldn't find Node.js ≥ 22. Check `node --version`. If Node is somewhere unusual, start OpenDeck with `TIMER_NODE=/path/to/node`.
+- **The key stays on the static ring image:** the plugin did not start. When installed from source, check that `./build-zip.sh` put the binary into the plugin folder (`<target>/bin/countdowntimer`); OpenDeck's log shows the reason.
 - **No sound:** check that **Play a chime** is on in the key's settings and press **Test**. The plugin needs `pw-play` (PipeWire), `paplay` (PulseAudio) or `aplay` (ALSA) in `/usr/bin`.
 
 ## Releases (automatic)
 
-Every push to `main` that changes the plugin folder (or `build-zip.sh`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which:
+Every push to `main` that changes the plugin folder, the Rust sources (`src/`, `Cargo.*`) or `build-zip.sh` triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which:
 
-1. works out the next version with `tools/next-version.py` from the [Conventional Commits](https://www.conventionalcommits.org/) messages since the last tag: `fix:` and anything else bump the patch number, `feat:` bumps minor, and `type!:` or `BREAKING CHANGE` bumps major. If you raise `Version` in `manifest.json` yourself, that version is used as it is.
-2. writes the version into `manifest.json` and commits it back to `main` (`chore(release): vX.Y.Z`),
-3. builds `dist/CountdownTimer.zip` and publishes it as GitHub Release `vX.Y.Z`.
+1. runs the tests and builds the binary for x86_64 and aarch64 Linux,
+2. works out the next version with `tools/next-version.py` from the [Conventional Commits](https://www.conventionalcommits.org/) messages since the last tag: `fix:` and anything else bump the patch number, `feat:` bumps minor, and `type!:` or `BREAKING CHANGE` bumps major. If you raise `Version` in `manifest.json` yourself, that version is used as it is.
+3. writes the version into `manifest.json` and commits it back to `main` (`chore(release): vX.Y.Z`),
+4. builds `dist/CountdownTimer.zip` and publishes it as GitHub Release `vX.Y.Z`.
 
 The download link at the top of this README always points to the latest release.
 
 Local commands:
 
 ```bash
-./build-zip.sh                  # dist/CountdownTimer.zip (the version comes from manifest.json)
+cargo test --release            # unit tests + a protocol test that plays OpenDeck against the binary
+./build-zip.sh                  # builds the binary, then dist/CountdownTimer.zip (version from manifest.json)
+node tools/parity.js            # checks src/render.rs and pi/render.js draw identical frames
 tools/make-icons.sh             # renders every icon SVG to PNG (1x + @2x) and docs/store-icon.png
 python3 tools/next-version.py   # prints the version the next release would get
 node tools/preview.js docs      # re-renders docs/preview.gif + docs/states.png (needs rsvg-convert + ImageMagick)
@@ -100,25 +105,31 @@ node tools/preview.js docs      # re-renders docs/preview.gif + docs/states.png 
 
 ## How it works
 
-`run.sh` starts `plugin.js` with the host Node and clears any AppImage/Flatpak environment first. `plugin.js` talks to OpenDeck over the Stream Deck SDK v2 WebSocket protocol and keeps one timer per key. A running timer stores the wall-clock time it ends at rather than counting ticks, so it stays exact and survives restarts. `render.js` is a pure frame renderer: given a look, a timer state and a time, it returns a 144×144 SVG. The plugin pushes frames with `setImage` at about 10 fps and skips frames that have not changed. The settings panel loads the same `render.js` for its live previews.
+The plugin is a Rust binary built on the [`openaction`](https://crates.io/crates/openaction) crate, which handles the OpenAction WebSocket protocol. It keeps one timer per key (`src/timer.rs`). A running timer stores the wall-clock time it ends at rather than counting ticks, so it stays exact and survives restarts. `src/render.rs` is a pure frame renderer: given a look, a timer state and a time, it returns a 144×144 SVG. The plugin pushes frames with `setImage` at about 10 fps and skips frames that have not changed. The settings panel draws its live previews with `pi/render.js`, the same renderer in JavaScript; `tools/parity.js` checks that the two match byte for byte.
 
 ## Repo layout
 
 ```
-├── .github/workflows/release.yml # auto version + zip + GitHub Release on push to main
-├── build-zip.sh                 # packages the plugin into dist/CountdownTimer.zip
+├── .github/workflows/release.yml # test, build, auto version + zip + GitHub Release on push to main
+├── Cargo.toml / Cargo.lock      # Rust package
+├── src/
+│   ├── main.rs                  # OpenAction actions, ~10 fps tick
+│   ├── timer.rs                 # one key: countdown, press / hold-to-reset, persistence
+│   ├── render.rs                # the four animated looks (SVG frames)
+│   └── sound.rs                 # synthesised "time is up" chime
+├── tests/protocol.rs            # fake OpenDeck driving the real binary
+├── build-zip.sh                 # builds the binary and packages dist/CountdownTimer.zip
 ├── docs/                        # preview GIF, states grid, store icon
 ├── tools/
 │   ├── next-version.py          # next release version from Conventional Commits
 │   ├── make-icons.sh            # SVG -> PNG icons
+│   ├── parity.js                # src/render.rs vs pi/render.js, frame by frame
 │   └── preview.js               # offline GIF / states renderer
 └── io.github.mspiechowicz.countdowntimer.sdPlugin/
     ├── manifest.json            # plugin + action definition
-    ├── run.sh                   # launcher: finds Node ≥ 22, scrubs AppImage/Flatpak env
-    ├── plugin.js                # SDK v2 protocol, timers, hold-to-reset, persistence, sound
-    ├── render.js                # the four animated looks (SVG frames)
-    ├── sound.js                 # synthesised "time is up" chime
+    ├── <target>/bin/countdowntimer  # the binary (built, not in git)
     ├── pi/inspector.html        # settings panel with live previews
+    ├── pi/render.js             # the renderer in JavaScript, for the panel's previews
     ├── icon.svg / icon.png      # plugin icon (+ @2x)
     └── icons/                   # action list icon + default key image (SVG + PNG)
 ```
