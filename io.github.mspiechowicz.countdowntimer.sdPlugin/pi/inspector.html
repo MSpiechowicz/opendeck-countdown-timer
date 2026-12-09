@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Countdown Timer</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 10px 12px; font: 13px/1.4 system-ui, sans-serif; color: #e8eaed; background: transparent; }
+  .lbl { color: #9aa0a6; margin: 12px 0 6px; }
+  .lbl:first-child { margin-top: 2px; }
+  .styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .styles button { border: 2px solid #2a2e36; background: #1b1d22; border-radius: 10px; padding: 4px 4px 3px; cursor: pointer; color: #c5c9cf; font: inherit; font-size: 11px; }
+  .styles button:hover { border-color: #3a3f4b; }
+  .styles button.on { border-color: #4cc2ff; color: #e8eaed; font-weight: 700; }
+  .styles .pv { width: 100%; aspect-ratio: 1; display: block; }
+  .styles .pv svg { width: 100%; height: 100%; display: block; }
+  input[type=text], input[type=number] { box-sizing: border-box; background: #1b1d22; color: #e8eaed; border: 1px solid #3a3f4b; border-radius: 6px; padding: 6px 8px; font: inherit; }
+  input:focus { outline: none; border-color: #4cc2ff; }
+  #label { width: 100%; }
+  .hms { display: flex; align-items: center; gap: 4px; }
+  .hms input { width: 56px; text-align: center; }
+  .hms span { color: #9aa0a6; margin-right: 6px; }
+  .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .presets button, .btn { border: 1px solid #3a3f4b; background: #23262e; color: #e8eaed; border-radius: 6px; padding: 6px 4px; cursor: pointer; font: inherit; }
+  .presets button:hover, .btn:hover { border-color: #4cc2ff; }
+  .presets button.on { background: #4cc2ff; color: #0d1117; border-color: #4cc2ff; font-weight: 700; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row .btn { flex: 1; }
+  .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .hint { color: #7d838b; font-size: 12px; margin-top: 6px; }
+  .ok { color: #3ddc84; font-size: 12px; min-height: 1.2em; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <div class="lbl">Look</div>
+  <div class="styles" id="styles"></div>
+  <button class="btn" id="all" style="width:100%;margin-top:6px">Use this look for all timer keys</button>
+  <div class="ok" id="ok"></div>
+
+  <div class="lbl">Label (optional)</div>
+  <input type="text" id="label" maxlength="24" placeholder="e.g. Stream" />
+
+  <div class="lbl">Duration</div>
+  <div class="hms">
+    <input type="number" id="h" min="0" max="99" /><span>h</span>
+    <input type="number" id="m" min="0" max="59" /><span>m</span>
+    <input type="number" id="s" min="0" max="59" /><span>s</span>
+  </div>
+  <div class="lbl">Presets</div>
+  <div class="presets" id="presets"></div>
+  <div class="hint">A running or paused timer keeps its countdown; a new duration starts with the next reset.</div>
+
+  <div class="lbl">When time is up</div>
+  <div class="row">
+    <label class="check"><input type="checkbox" id="sound" /> Play a chime</label>
+    <button class="btn" id="test" style="flex:0 0 auto;padding:5px 10px">Test</button>
+  </div>
+
+  <div class="lbl">Timer</div>
+  <div class="row"><button class="btn" id="reset">Reset now</button></div>
+  <div class="hint">On the key: press = start / pause, hold ~1 s = reset.</div>
+
+<script src="../render.js"></script>
+<script>
+// render.js is a classic script too: reach it through its namespace, not new top-level names.
+const TR = window.TimerRender;
+const NAMES = { ring: "Ring", hourglass: "Hourglass", liquid: "Liquid", border: "Border" };
+const PRESETS = [5, 10, 15, 25, 30, 45, 60, 90];
+const $ = (id) => document.getElementById(id);
+let ws, uuid, action;
+let cfg = { style: "ring", label: "", duration: 1800, sound: true };
+
+// ----- style tiles with live previews -----
+for (const st of TR.STYLES) {
+  const b = document.createElement("button");
+  b.dataset.style = st;
+  b.innerHTML = `<span class="pv"></span>${NAMES[st]}`;
+  b.onclick = () => { cfg.style = st; $("ok").textContent = ""; show(); push(); };
+  $("styles").appendChild(b);
+}
+function drawPreviews() {
+  const t = performance.now() / 1000;
+  const d = cfg.duration;
+  // A slow preview loop from full to nearly empty, so every look shows its motion.
+  const frac = 1 - ((t / 12) % 1) * 0.9;
+  for (const b of $("styles").children) {
+    b.querySelector(".pv").innerHTML = TR.renderKey(b.dataset.style, TR.staticView("running", d * frac, d, cfg.label), t);
+  }
+}
+setInterval(drawPreviews, 125);
+
+// ----- presets -----
+for (const p of PRESETS) {
+  const b = document.createElement("button");
+  b.textContent = p >= 60 ? (p % 60 ? `${Math.floor(p / 60)}h${p % 60}` : `${p / 60}h`) : `${p}m`;
+  b.dataset.sec = p * 60;
+  b.onclick = () => { cfg.duration = p * 60; show(); push(); };
+  $("presets").appendChild(b);
+}
+
+function show() {
+  for (const b of $("styles").children) b.classList.toggle("on", b.dataset.style === cfg.style);
+  if (document.activeElement !== $("label")) $("label").value = cfg.label;
+  const d = cfg.duration;
+  for (const [id, v] of [["h", Math.floor(d / 3600)], ["m", Math.floor((d % 3600) / 60)], ["s", d % 60]]) {
+    if (document.activeElement !== $(id)) $(id).value = v;
+  }
+  for (const b of $("presets").children) b.classList.toggle("on", +b.dataset.sec === d);
+  $("sound").checked = cfg.sound;
+  drawPreviews();
+}
+
+function sendToPlugin(payload) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "sendToPlugin", action, context: uuid, payload }));
+}
+let timer = 0;
+function push(delay = 0) {
+  clearTimeout(timer);
+  timer = setTimeout(() => sendToPlugin({ type: "config", ...cfg }), delay);
+}
+
+$("label").addEventListener("input", () => { cfg.label = $("label").value.slice(0, 24); drawPreviews(); push(300); });
+for (const id of ["h", "m", "s"]) {
+  $(id).addEventListener("input", () => {
+    const n = (x, max) => Math.max(0, Math.min(max, Math.floor(+$(x).value || 0)));
+    const d = n("h", 99) * 3600 + n("m", 59) * 60 + n("s", 59);
+    if (d < 1) return; // ignore 0:00:00 while typing
+    cfg.duration = d;
+    for (const b of $("presets").children) b.classList.toggle("on", +b.dataset.sec === d);
+    push(400);
+  });
+  $(id).addEventListener("blur", show);
+}
+$("sound").addEventListener("change", () => { cfg.sound = $("sound").checked; push(); });
+$("test").addEventListener("click", () => sendToPlugin({ type: "testSound" }));
+$("reset").addEventListener("click", () => sendToPlugin({ type: "reset" }));
+$("all").addEventListener("click", () => {
+  sendToPlugin({ type: "styleAll", style: cfg.style });
+  $("ok").textContent = `${NAMES[cfg.style]} look applied to every timer key.`;
+});
+
+function apply(s) {
+  if (!s) return;
+  cfg = {
+    style: TR.STYLES.includes(s.style) ? s.style : "ring",
+    label: typeof s.label === "string" ? s.label : "",
+    duration: Number(s.duration) > 0 ? Math.floor(s.duration) : 1800,
+    sound: s.sound !== false,
+  };
+  show();
+}
+
+// Entry point called by OpenDeck / Stream Deck.
+function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, inActionInfo) {
+  uuid = inUUID;
+  let info = {};
+  try { info = typeof inActionInfo === "string" ? JSON.parse(inActionInfo) : inActionInfo || {}; } catch {}
+  action = info.action;
+  apply(info.payload && info.payload.settings);
+  ws = new WebSocket("ws://127.0.0.1:" + inPort);
+  ws.onopen = () => ws.send(JSON.stringify({ event: inRegisterEvent, uuid: inUUID }));
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.event === "sendToPropertyInspector" && m.payload && m.payload.type === "state") apply(m.payload.settings);
+    else if (m.event === "didReceiveSettings") apply(m.payload && m.payload.settings);
+  };
+}
+show();
+</script>
+</body>
+</html>
